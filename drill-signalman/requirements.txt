@@ -1,0 +1,5 @@
+# 검증 도구(tools/, tests/)용. 아이폰 앱 자체는 설치할 것이 없습니다.
+opencv-contrib-python-headless>=4.7
+numpy>=1.23
+pillow>=9.0
+pytest>=7

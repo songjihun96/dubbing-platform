@@ -1,0 +1,51 @@
+# 천공 신호수 아이폰 앱(drill-signalman/ios-app)을 GitHub Pages 로 배포 → https://rodtest.ggm.kr
+# 최초 1회: 저장소 Settings → Pages → Source = "GitHub Actions", Custom domain = rodtest.ggm.kr
+name: Deploy drill signalman (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'drill-signalman/**'
+      - '.github/workflows/drill-signalman-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: drill-signalman-pages
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install Python tools
+        run: pip install -r drill-signalman/requirements.txt
+      - name: Run tests (Python reference + JS detector/geometry/guidance/correction)
+        run: drill-signalman/tests/run_all.sh
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: drill-signalman/ios-app
+      - id: deployment
+        uses: actions/deploy-pages@v4

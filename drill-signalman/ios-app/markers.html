@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>천공 신호수 - 마커 인쇄</title>
+<style>
+  body { font-family: -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; margin: 0; background: #eee; color: #111; }
+  .ctrl { padding: 12px; background: #222; color: #fff; display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+  .ctrl label { display: flex; flex-direction: column; font-size: 13px; }
+  .ctrl input { font-size: 16px; padding: 6px; width: 110px; }
+  .ctrl button { font-size: 16px; padding: 10px 16px; border-radius: 8px; border: 0; background: #0a84ff; color: #fff; }
+  .ctrl p { width: 100%; margin: 4px 0 0; font-size: 13px; color: #ccc; }
+  .page { width: 210mm; height: 297mm; background: #fff; margin: 10px auto; position: relative; overflow: hidden;
+          display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6mm; page-break-after: always; break-after: page; }
+  .cap { font-size: 5mm; text-align: center; line-height: 1.4; }
+  .cap b { font-size: 7mm; }
+  .ruler { display: block; }
+  @media screen and (max-width: 820px) { .page { zoom: 0.42; } }
+  @media print { body { background: #fff; } .ctrl { display: none; } .page { margin: 0; } @page { size: A4; margin: 0; } }
+</style>
+</head>
+<body>
+<div class="ctrl">
+  <label>모서리 마커 번호 <input id="cIds" value="0,1,2,3"></label>
+  <label>모서리 마커 크기(mm) <input id="cSize" type="number" value="150"></label>
+  <label>로드 마커 번호 <input id="rIds" value="10,11"></label>
+  <label>로드 마커 크기(mm) <input id="rSize" type="number" value="100"></label>
+  <button id="go">다시 그리기</button>
+  <button onclick="print()">인쇄</button>
+  <p>인쇄 시 반드시 <b>배율 100% (실제 크기, '페이지에 맞춤' 해제)</b>. 인쇄 후 각 장의 100mm 눈금자를 자로 재서 확인하고, 다르면 실제 검은 테두리 한 변 길이를 앱 설정에 입력하세요. 무광 용지/코팅 권장.</p>
+</div>
+<div id="pages"></div>
+<script type="module" src="js/markers.js"></script>
+</body>
+</html>
