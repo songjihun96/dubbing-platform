@@ -1,0 +1,119 @@
+:root {
+  --bg: #111; --panel: #1c1c1e; --line: #333; --text: #f2f2f2; --muted: #9a9a9a;
+  --blue: #0a84ff; --green: #2e9d3a; --red: #d32f2f; --amber: #f39c00;
+  --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; overscroll-behavior: none; }
+body { display: flex; flex-direction: column; padding-top: var(--safe-t); }
+button { font: inherit; color: var(--text); background: #2c2c2e; border: 1px solid #3a3a3c; border-radius: 12px; padding: 10px 14px; min-height: 44px; }
+button:active { filter: brightness(1.3); }
+button.primary { background: var(--blue); border-color: var(--blue); font-weight: 700; }
+button.danger { background: #5c1a1a; border-color: #7a2323; }
+button.ghost { background: transparent; }
+button.big { font-size: 20px; padding: 16px 28px; }
+button.on { background: var(--blue); border-color: var(--blue); }
+.hidden { display: none !important; }
+input, select, textarea { font: inherit; color: var(--text); background: #2c2c2e; border: 1px solid #3a3a3c; border-radius: 8px; padding: 8px; width: 100%; }
+#video { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+main { flex: 1; min-height: 0; position: relative; }
+.view { display: none; height: 100%; overflow: auto; }
+.view.active { display: flex; }
+
+/* 측정 화면 */
+#view-measure { flex-direction: column; overflow: hidden; }
+#stage { position: relative; background: #000; flex: 0 0 auto; display: flex; justify-content: center; }
+#cam { max-width: 100%; max-height: 56vh; display: block; touch-action: none; }
+#zoom { position: absolute; right: 6px; top: 6px; width: 30%; max-width: 220px; aspect-ratio: 1; border: 2px solid #fff; border-radius: 8px; background: #000; }
+#loupe { position: absolute; width: 150px; height: 150px; border-radius: 50%; border: 3px solid #ffeb3b; pointer-events: none; z-index: 5; }
+#hint { position: absolute; left: 8px; right: 8px; bottom: 8px; background: rgba(0,0,0,.75); border-radius: 10px; padding: 10px; font-size: 17px; text-align: center; }
+#status { position: absolute; left: 6px; top: 6px; font-size: 12px; background: rgba(0,0,0,.6); padding: 4px 8px; border-radius: 6px; max-width: 65%; }
+#side { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 6px; overflow: auto; }
+#signal { flex-shrink: 0; position: relative; display: flex; align-items: center; gap: 10px; border-radius: 14px; padding: 10px 12px; background: #5a5a5a; transition: background .2s; min-height: 96px; }
+#sigArrowWrap { width: 76px; height: 76px; flex: 0 0 76px; position: relative; }
+#sigArrow { width: 100%; height: 100%; transition: transform .15s; }
+#sigStop { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; font-size: 60px; }
+#sigText { flex: 1; min-width: 0; }
+#sigL1 { font-size: 26px; font-weight: 800; }
+#sigL2 { font-size: 30px; font-weight: 800; }
+#sigL3 { font-size: 17px; }
+#lockBar { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; }
+#lockBar div { height: 100%; width: 0; background: #fff; border-radius: 0 3px 3px 0; }
+#infoRow { flex-shrink: 0; display: flex; gap: 8px; align-items: center; }
+#radar { width: 46%; max-width: 220px; aspect-ratio: 1; }
+#numbers { flex: 1; font-variant-numeric: tabular-nums; font-size: 15px; line-height: 1.55; }
+#numbers b { font-size: 18px; }
+.btnrow { flex-shrink: 0; display: flex; gap: 6px; align-items: center; }
+.btnrow button { flex: 1; }
+#holeName { flex: 2; text-align: center; font-size: 20px; font-weight: 700; }
+
+@media (orientation: landscape) {
+  #view-measure { flex-direction: row; }
+  #stage { flex: 1 1 auto; align-items: center; }
+  #cam { max-height: calc(100vh - 80px - var(--safe-b)); }
+  #side { flex: 0 0 360px; }
+  #sigL1 { font-size: 20px; } #sigL2 { font-size: 22px; } #sigL3 { font-size: 15px; }
+  #sigArrowWrap { width: 60px; height: 60px; flex-basis: 60px; }
+  #radar { width: 42%; }
+  #numbers { font-size: 13px; } #numbers b { font-size: 16px; }
+}
+
+/* 도면 */
+#view-plan, #view-log, #view-settings { flex-direction: column; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; }
+.seg { display: flex; }
+.seg button { border-radius: 0; }
+.seg button:first-child { border-radius: 12px 0 0 12px; }
+.seg button:last-child { border-radius: 0 12px 12px 0; }
+#planWrap { position: relative; flex: 0 0 auto; height: 52vh; margin: 0 6px; border-radius: 10px; overflow: hidden; background: #fff; }
+#plan { width: 100%; height: 100%; touch-action: none; display: block; }
+#planHint { position: absolute; left: 6px; right: 6px; top: 6px; background: rgba(0,0,0,.8); color: #fff; padding: 8px; border-radius: 8px; text-align: center; }
+#planSummary { padding: 6px 10px; color: var(--muted); }
+#holeList, #logList { padding: 0 6px 20px; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+td, th { border-bottom: 1px solid var(--line); padding: 6px 4px; text-align: left; }
+td input { padding: 4px; }
+tr.done td { color: #7ddc8b; }
+tr.cur td { background: #3a3200; }
+
+/* 설정 */
+#settingsForm { padding: 8px 12px 40px; max-width: 720px; }
+#settingsForm h2 { font-size: 18px; margin: 20px 0 8px; color: #8fc1ff; }
+#settingsForm label { display: block; margin: 8px 0; color: #ddd; }
+#settingsForm label.row { display: flex; gap: 8px; align-items: center; }
+#settingsForm label.row input { width: auto; }
+.grid4 { display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px; align-items: center; }
+.note { color: var(--muted); font-size: 14px; }
+.rodrow { display: grid; grid-template-columns: repeat(5, 1fr) auto; gap: 4px; margin-bottom: 4px; align-items: end; }
+.rodrow label { margin: 0 !important; font-size: 12px; }
+
+/* 탭바 */
+#tabs { display: flex; border-top: 1px solid var(--line); background: var(--panel); padding-bottom: var(--safe-b); }
+#tabs button { flex: 1; border: 0; border-radius: 0; background: transparent; display: flex; flex-direction: column; align-items: center; font-size: 20px; padding: 6px 0; }
+#tabs button span { font-size: 11px; }
+#tabs button.on { color: var(--blue); background: transparent; }
+
+/* 시작 / 오버레이 */
+.overlay { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; align-items: center; justify-content: center; }
+.start-card { text-align: center; padding: 24px; display: flex; flex-direction: column; gap: 12px; align-items: center; max-width: 420px; }
+.start-card h1 { margin: 4px 0; }
+.link { color: #8fc1ff; }
+.err { color: #ff8a80; white-space: pre-line; }
+
+/* 신호판 */
+#board { flex-direction: column; background: #5a5a5a; gap: 2vh; text-align: center; transition: background .2s; }
+#boardArrow { width: min(55vw, 45vh); height: min(55vw, 45vh); transition: transform .15s; }
+#boardStop { font-size: min(30vw, 26vh); font-weight: 900; line-height: 1; display: none; }
+#boardL1 { font-size: min(13vw, 11vh); font-weight: 900; }
+#boardL2 { font-size: min(7vw, 6vh); font-weight: 700; }
+#boardHole { font-size: min(5vw, 4vh); opacity: .85; }
+.board-exit { position: absolute; bottom: calc(10px + var(--safe-b)); font-size: 13px; opacity: .6; }
+
+/* 시트 */
+#sheetBg { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 60; }
+#sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 61; background: var(--panel); border-radius: 16px 16px 0 0; padding: 14px 14px calc(14px + var(--safe-b)); max-height: 80vh; overflow: auto; }
+#sheet h3 { margin: 0 0 10px; }
+#sheet .actions { display: flex; flex-direction: column; gap: 8px; }
+#sheet textarea { min-height: 160px; }

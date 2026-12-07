@@ -1,0 +1,20 @@
+import { Guide, ST } from '../../ios-app/js/guidance.js';
+import { DEFAULTS } from '../../ios-app/js/store.js';
+let fail = 0;
+const eq = (a, b, m) => { if (a !== b) { fail++; console.log('✗', m, a, '!=', b); } };
+const S = JSON.parse(JSON.stringify(DEFAULTS));
+const g = new Guide(S);
+const hole = { x: 1000, y: 1000 };
+let s = g.update({ x: 700, y: 1200, tx: 0, ty: 0, sigma: 1 }, hole);
+eq(s.state, ST.FAR, 'far'); eq(s.lines[1], '우측 30.0cm  ·  후진 20.0cm', 'direction text');
+s = g.update({ x: 990, y: 1000, tx: 0, ty: 0, sigma: 1 }, hole); eq(s.state, ST.NEAR, 'near');
+s = g.update({ x: 999, y: 1001, tx: 2, ty: 0, sigma: 1 }, hole); eq(s.state, ST.TILT, 'tilt');
+s = g.update({ x: 999, y: 1001, tx: 0, ty: 0, sigma: 9 }, hole); eq(s.state, ST.WEAK, 'weak precision blocks lock');
+for (let i = 0; i < S.tolerance.stableFrames; i++) s = g.update({ x: 999, y: 1001, tx: 0, ty: 0, sigma: 1 }, hole);
+eq(s.state, ST.LOCKED, 'locked after stable frames');
+eq(g.update(null, hole).state, ST.LOST, 'lost');
+S.headingDeg = 90; // 운전원이 도면 -x 방향을 봄 → 도면 +y 가 운전원 오른쪽
+s = g.update({ x: 1000, y: 700, tx: 0, ty: 0, sigma: 1 }, hole);
+eq(s.lines[1], '우측 30.0cm', 'heading rotation');
+console.log(fail ? `FAIL (${fail})` : 'PASS');
+process.exit(fail ? 1 : 0);
