@@ -8,6 +8,7 @@ python3 tools/make_js_fixtures.py "$FIX"
 node tests/js/test_aruco.mjs "$FIX"
 node tests/js/test_geometry.mjs "$FIX"
 node tests/js/test_guidance.mjs
+node tests/js/test_correction.mjs
 if [ "${E2E:-0}" = "1" ]; then
   python3 tools/make_fake_camera.py "$FIX/fake.y4m" 8
   (cd ios-app && python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 & echo $! > "$FIX/http.pid")

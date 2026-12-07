@@ -3,13 +3,14 @@
 const { chromium } = require('playwright');
 const [y4m, url, outDir] = process.argv.slice(2);
 const state = {
-  zone: { mode: 'markers', corners: [{ x: -500, y: -500 }, { x: 500, y: -500 }, { x: 500, y: 500 }, { x: -500, y: 500 }], markerIds: [0, 1, 2, 3], markerSize: 150, tapPoints: null, groundZ: 0 },
+  // 도면 구역은 실측보다 2% 작게 그려졌다고 가정 → 4점 보정으로 실측에 맞춤
+  zone: { mode: 'markers', measured: true, method: 'homography', design: [{ x: -490, y: -490 }, { x: 490, y: -490 }, { x: 490, y: 490 }, { x: -490, y: 490 }], corners: [{ x: -500, y: -500 }, { x: 500, y: -500 }, { x: 500, y: 500 }, { x: -500, y: 500 }], markerIds: [0, 1, 2, 3], markerSize: 150, tapPoints: null, groundZ: 0 },
   rod: { markers: [{ id: 10, size: 100, height: 700, offset: 45, yaw: 0 }, { id: 11, size: 100, height: 1250, offset: 45, yaw: 0 }] },
   camera: { width: 1920, height: 1080, focalMode: 'auto', f: null, fSamples: [] },
   voice: false,
   holes: [
     { id: 'a', name: 'H1', x: 0, y: 0, done: false },
-    { id: 'b', name: 'H2', x: 300, y: -200, done: false },
+    { id: 'b', name: 'H2', x: 294, y: -196, done: false }, // 보정 후 (300,-200) = 로드 실제 위치
     { id: 'c', name: 'H3', x: -300, y: 250, done: true, meas: { x: -300.4, y: 249.1, err: 1.0 } },
     { id: 'd', name: 'H4', x: 250, y: 300, done: false },
   ],
@@ -40,6 +41,7 @@ const state = {
   await page.waitForTimeout(2500);
   const r2 = await page.evaluate(() => ({ cur: window.__signalman.state.currentId, sig: window.__signalman.last.sig.state, lines: window.__signalman.last.sig.lines }));
   console.log('H2:', JSON.stringify(r2));
+  if (r2.sig !== 'TILT') { console.log('✗ 보정된 H2 에서 위치 OK(TILT) 가 아님'); errors.push('correction e2e'); }
   await page.screenshot({ path: `${outDir}/2_measure_locked.png` });
   await page.click('#doneBtn');
   await page.waitForTimeout(800);

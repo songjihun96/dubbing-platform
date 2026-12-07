@@ -3,8 +3,8 @@ import { homography, applyH } from './geometry.js';
 import { zoneBounds } from './store.js';
 
 export class PlanEditor {
-  constructor(canvas, hintEl, { getState, onTapHole, onAdd, onChange }) {
-    Object.assign(this, { canvas, hintEl, getState, onTapHole, onAdd, onChange });
+  constructor(canvas, hintEl, { getState, getCorr, onTapHole, onAdd, onChange }) {
+    Object.assign(this, { canvas, hintEl, getState, getCorr, onTapHole, onAdd, onChange });
     this.ctx = canvas.getContext('2d');
     this.mode = 'select';
     this.view = null;          // {s: px/mm, ox, oy} 화면 = (x*s+ox, -y*s+oy)
@@ -27,7 +27,7 @@ export class PlanEditor {
 
   fit() {
     const b = zoneBounds(this.getState().zone);
-    const W = this.canvas.width, H = this.canvas.height, pad = 40 * (this.dpr || 1);
+    const W = this.canvas.width, H = this.canvas.height, pad = 70 * (this.dpr || 1);
     const s = Math.min((W - 2 * pad) / Math.max(1, b.x1 - b.x0), (H - 2 * pad) / Math.max(1, b.y1 - b.y0));
     if (!(s > 0) || W < 50) { this.view = null; return; }
     this.view = { s, ox: W / 2 - s * (b.x0 + b.x1) / 2, oy: H / 2 + s * (b.y0 + b.y1) / 2 };
@@ -184,34 +184,69 @@ export class PlanEditor {
     ctx.fillStyle = '#888';
     ctx.font = `${11 * dpr}px sans-serif`;
     ctx.fillText(`격자 ${stepMM >= 1000 ? stepMM / 1000 + 'm' : stepMM + 'mm'}`, 8 * dpr, H - 8 * dpr);
-    // 구역
-    ctx.strokeStyle = '#0a84ff';
-    ctx.lineWidth = 2 * dpr;
+    const corr = this.getCorr();
+    const D = z.design || z.corners;
+    // 실측 구역 (도면 좌표계로 회전·이동만 맞춰 표시)
+    if (corr.measured) {
+      ctx.strokeStyle = '#e53935'; ctx.lineWidth = 2 * dpr; ctx.setLineDash([]);
+      ctx.beginPath();
+      corr.actualInDesign.forEach((p, i) => { const [sx, sy] = this.toScreen(p[0], p[1]); i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
+      ctx.closePath(); ctx.stroke();
+    }
+    // 도면 구역: 점선 + 가상 마커
+    ctx.strokeStyle = '#0a84ff'; ctx.lineWidth = 2 * dpr; ctx.setLineDash([8 * dpr, 6 * dpr]);
     ctx.beginPath();
-    z.corners.forEach((c, i) => { const [sx, sy] = this.toScreen(c.x, c.y); i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
-    ctx.closePath();
-    ctx.stroke();
-    z.corners.forEach((c, i) => {
+    D.forEach((c, i) => { const [sx, sy] = this.toScreen(c.x, c.y); i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
+    ctx.closePath(); ctx.stroke(); ctx.setLineDash([]);
+    D.forEach((c, i) => {
       const [sx, sy] = this.toScreen(c.x, c.y);
-      ctx.fillStyle = '#0a84ff';
-      ctx.fillRect(sx - 6 * dpr, sy - 6 * dpr, 12 * dpr, 12 * dpr);
-      ctx.fillStyle = '#fff';
-      ctx.font = `bold ${10 * dpr}px sans-serif`;
+      const m = 11 * dpr;
+      // 가상 마커 아이콘 (ArUco 모양)
+      ctx.fillStyle = '#fff'; ctx.fillRect(sx - m - 2 * dpr, sy - m - 2 * dpr, 2 * m + 4 * dpr, 2 * m + 4 * dpr);
+      ctx.fillStyle = '#111'; ctx.fillRect(sx - m, sy - m, 2 * m, 2 * m);
+      ctx.fillStyle = '#fff'; ctx.fillRect(sx - m * 0.55, sy - m * 0.55, m * 1.1, m * 1.1);
+      ctx.fillStyle = '#0a84ff'; ctx.font = `bold ${11 * dpr}px sans-serif`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(String(i + 1), sx, sy);
-      ctx.fillStyle = '#0a84ff';
-      ctx.textBaseline = 'top';
+      // 라벨: 구역 중심 반대쪽(바깥)으로, 화면 안쪽 정렬
+      const cxs = D.reduce((a, q) => a + q.x, 0) / 4, cys = D.reduce((a, q) => a + q.y, 0) / 4;
+      const left = c.x < cxs, below = c.y < cys;
+      ctx.textAlign = left ? 'left' : 'right';
+      const lx = left ? sx - m : sx + m;
+      const lines = [[`도면 (${c.x}, ${c.y})`, '#0a84ff']];
+      if (corr.measured) {
+        const rr = z.corners[i];
+        lines.push([`실측 (${rr.x}, ${rr.y})`, '#e53935'], [`편차 ${corr.deviations[i].toFixed(1)}mm`, '#e53935']);
+        const a = corr.actualInDesign[i], [ax, ay] = this.toScreen(a[0], a[1]);
+        ctx.strokeStyle = '#e53935'; ctx.lineWidth = 2 * dpr;
+        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ax, ay); ctx.stroke();
+        ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.arc(ax, ay, 4 * dpr, 0, 7); ctx.fill();
+      }
       ctx.font = `${11 * dpr}px sans-serif`;
-      ctx.fillText(`(${c.x}, ${c.y})`, sx, sy + 9 * dpr);
+      ctx.textBaseline = below ? 'top' : 'bottom';
+      lines.forEach(([t, col], k) => {
+        ctx.fillStyle = col;
+        const off = (m + 4 * dpr + k * 14 * dpr);
+        ctx.fillText(t, lx, below ? sy + off : sy - off);
+      });
     });
-    // 천공점
+    // 천공점 (도면 위치) + 보정 위치(빨강)
     const r = Math.max(7 * dpr, st.tolerance.positionMM * this.view.s);
     for (const h of st.holes) {
       const [sx, sy] = this.toScreen(h.x, h.y);
       const cur = h.id === st.currentId;
+      if (corr.measured) {
+        const q = corr.fwd(h.x, h.y), v = corr.toDesignView(q[0], q[1]);
+        const [vx, vy] = this.toScreen(v[0], v[1]);
+        if (Math.hypot(vx - sx, vy - sy) > 1.5 * dpr) {
+          ctx.strokeStyle = '#e53935'; ctx.lineWidth = 1.5 * dpr;
+          ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(vx, vy); ctx.stroke();
+        }
+        ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.arc(vx, vy, 3 * dpr, 0, 7); ctx.fill();
+      }
       ctx.beginPath();
       ctx.arc(sx, sy, r, 0, Math.PI * 2);
-      ctx.fillStyle = h.done ? '#2e9d3a' : cur ? '#ffcc00' : '#ffffff';
+      ctx.fillStyle = h.done ? 'rgba(46,157,58,0.85)' : cur ? 'rgba(255,204,0,0.85)' : 'rgba(255,255,255,0.7)';
       ctx.fill();
       ctx.lineWidth = (cur ? 3 : 1.5) * dpr;
       ctx.strokeStyle = h.done ? '#1b5e20' : cur ? '#b8860b' : '#333';
@@ -225,6 +260,11 @@ export class PlanEditor {
       ctx.font = `${12 * dpr}px sans-serif`;
       ctx.fillText(h.name, sx, sy - r - 2 * dpr);
     }
+    // 범례
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.font = `${11 * dpr}px sans-serif`;
+    ctx.fillStyle = '#0a84ff'; ctx.fillText('점선/■ = 도면 구역(가상 마커)', 8 * dpr, 8 * dpr);
+    if (corr.measured) { ctx.fillStyle = '#e53935'; ctx.fillText(`빨강 = 실측 구역·보정된 천공점 (${corr.method === 'similarity' ? '축척 유지' : corr.method === 'affine' ? '어파인' : '4점 맞춤'})`, 8 * dpr, 22 * dpr); }
+    else { ctx.fillStyle = '#888'; ctx.fillText('실측값 미입력: 도면 값 그대로 안내', 8 * dpr, 22 * dpr); }
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   }
 
@@ -276,7 +316,7 @@ export function warpDrawing(img, imgCorners, zone) {
   const sctx = src.getContext('2d');
   sctx.drawImage(img, 0, 0);
   const sd = sctx.getImageData(0, 0, img.width, img.height).data;
-  const Hm = homography(zone.corners.map((c) => [c.x, c.y]), imgCorners); // 구역 → 이미지
+  const Hm = homography((zone.design || zone.corners).map((c) => [c.x, c.y]), imgCorners); // 도면 구역 → 이미지
   const out = document.createElement('canvas');
   out.width = cw; out.height = ch;
   const octx = out.getContext('2d');

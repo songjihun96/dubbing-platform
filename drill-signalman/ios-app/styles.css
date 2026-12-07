@@ -117,3 +117,7 @@ tr.cur td { background: #3a3200; }
 #sheet h3 { margin: 0 0 10px; }
 #sheet .actions { display: flex; flex-direction: column; gap: 8px; }
 #sheet textarea { min-height: 160px; }
+
+td.corr { color: #ff8a80; }
+#sheet h4 { margin: 10px 0 6px; color: #8fc1ff; }
+#sheet .grid4 span { color: #aaa; font-size: 13px; }

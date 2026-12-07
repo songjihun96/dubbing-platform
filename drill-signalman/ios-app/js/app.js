@@ -4,6 +4,7 @@ import { estimateReference, estimateRod, project, imageToGround } from './geomet
 import { Guide, VecFilter, ST, ST_COLOR, fmtMM } from './guidance.js';
 import { load, save, newId, gridHoles, parseCSV, toCSV } from './store.js';
 import { PlanEditor } from './plan.js';
+import { buildCorrection, cornersFromTape, METHODS, actualOf } from './correction.js';
 
 const $ = (s) => document.querySelector(s);
 let S = load();
@@ -24,6 +25,14 @@ const video = $('#video');
 window.__signalman = { get state() { return S; }, get last() { return last; } };
 
 const persist = () => save(S);
+let corr = buildCorrection(S.zone);
+function updateCorr() {
+  if (!S.zone.measured) S.zone.corners = JSON.parse(JSON.stringify(S.zone.design));
+  corr = buildCorrection(S.zone);
+}
+updateCorr();
+/** 천공점의 실측(안내) 좌표 */
+const act = (h) => corr.fwd(h.x, h.y);
 const holeById = (id) => S.holes.find((h) => h.id === id);
 const currentHole = () => holeById(S.currentId) || null;
 
@@ -110,7 +119,7 @@ function processFrame() {
   } else filt.reset();
 
   const hole = currentHole();
-  const sig = guide.update(meas, hole && !hole.done ? hole : null);
+  const sig = guide.update(meas, hole && !hole.done ? actualOf(corr, hole) : null);
   last = { meas, sig, ref, rod, dets };
 
   const now = performance.now();
@@ -176,7 +185,8 @@ function drawCamera(frame, dets, ref, rod, meas, sig) {
     camCtx.stroke();
   };
   for (const h of S.holes) {
-    const q = P(h.x, h.y);
+    const [hx, hy] = act(h);
+    const q = P(hx, hy);
     if (q[2] <= 0) continue;
     const cur = h.id === S.currentId;
     if (h.done) {
@@ -185,9 +195,9 @@ function drawCamera(frame, dets, ref, rod, meas, sig) {
       camCtx.fillStyle = '#fff'; camCtx.font = `bold ${lw(12)}px sans-serif`; camCtx.textAlign = 'center'; camCtx.textBaseline = 'middle';
       camCtx.fillText('✓', q[0], q[1]);
     } else if (cur) {
-      ring(h.x, h.y, S.tolerance.nearMM, '#f39c00', lw(2));
-      ring(h.x, h.y, tol, '#00e676', lw(2.5));
-      const a = P(h.x - 150, h.y), b = P(h.x + 150, h.y), c = P(h.x, h.y - 150), d = P(h.x, h.y + 150);
+      ring(hx, hy, S.tolerance.nearMM, '#f39c00', lw(2));
+      ring(hx, hy, tol, '#00e676', lw(2.5));
+      const a = P(hx - 150, hy), b = P(hx + 150, hy), c = P(hx, hy - 150), d = P(hx, hy + 150);
       camCtx.strokeStyle = '#ffeb3b'; camCtx.lineWidth = lw(2);
       camCtx.beginPath(); camCtx.moveTo(a[0], a[1]); camCtx.lineTo(b[0], b[1]); camCtx.moveTo(c[0], c[1]); camCtx.lineTo(d[0], d[1]); camCtx.stroke();
     } else {
@@ -208,7 +218,7 @@ function drawCamera(frame, dets, ref, rod, meas, sig) {
     camCtx.beginPath(); camCtx.moveTo(c0[0], c0[1]); camCtx.lineTo(top[0], top[1]); camCtx.stroke();
     const hole = currentHole();
     if (hole && !hole.done) {
-      const t = P(hole.x, hole.y);
+      const t = P(...act(hole));
       arrow(camCtx, c0, t, col, lw(3));
     }
     camCtx.fillStyle = col;
@@ -234,7 +244,8 @@ function arrow(ctx, a, b, col, w) {
 /** 목표 주변 확대 화면 (핀포인트 확인용): 원본 영상 + 목표 십자/허용원 + 현재 천공점 */
 function drawZoom(ref, meas) {
   const z = $('#zoom');
-  const hole = currentHole();
+  const hole0 = currentHole();
+  const hole = hole0 && actualOf(corr, hole0);
   if (!hole || hole.done) { z.classList.add('hidden'); return; }
   z.classList.remove('hidden');
   const size = z.width = z.height = 300;
@@ -366,10 +377,11 @@ function markDone(hole, done = true) {
   if (done) {
     hole.doneAt = new Date().toISOString();
     const m = last.meas;
+    const [ax, ay] = act(hole);
     if (m && hole.id === S.currentId) {
-      hole.meas = { x: +m.x.toFixed(1), y: +m.y.toFixed(1), err: +Math.hypot(hole.x - m.x, hole.y - m.y).toFixed(1), tx: +m.tx.toFixed(2), ty: +m.ty.toFixed(2) };
+      hole.meas = { x: +m.x.toFixed(1), y: +m.y.toFixed(1), err: +Math.hypot(ax - m.x, ay - m.y).toFixed(1), tx: +m.tx.toFixed(2), ty: +m.ty.toFixed(2) };
     }
-    S.log.push({ time: hole.doneAt, name: hole.name, x: hole.x, y: hole.y, ...(hole.meas ? { mx: hole.meas.x, my: hole.meas.y, err: hole.meas.err, tx: hole.meas.tx, ty: hole.meas.ty } : {}), state: last.sig?.state || '' });
+    S.log.push({ time: hole.doneAt, name: hole.name, x: hole.x, y: hole.y, ax: +ax.toFixed(1), ay: +ay.toFixed(1), ...(hole.meas ? { mx: hole.meas.x, my: hole.meas.y, err: hole.meas.err, tx: hole.meas.tx, ty: hole.meas.ty } : {}), state: last.sig?.state || '' });
     // 다음 목표: 가장 가까운 미완료 점
     if (hole.id === S.currentId) {
       let best = null, bd = Infinity;
@@ -404,7 +416,8 @@ function stepHole(dir) {
 
 function holeSheet(hole) {
   const cur = hole.id === S.currentId;
-  sheet(`${hole.name}  (${hole.x}, ${hole.y})`, `
+  const [hax, hay] = act(hole);
+  sheet(`${hole.name}  도면 (${hole.x}, ${hole.y})${corr.measured ? ` → 실측 (${hax.toFixed(1)}, ${hay.toFixed(1)})` : ''}`, `
     <div class="actions">
       ${cur ? '' : '<button data-a="target" class="primary">이 점을 목표로</button>'}
       <button data-a="done">${hole.done ? '완료 취소' : '완료 표시 ✓'}</button>
@@ -456,16 +469,17 @@ cam.addEventListener('pointerup', (e) => {
   const k = cam.width / cam.getBoundingClientRect().width;
   let best = null, bd = 40 * k;
   for (const h of S.holes) {
-    const q = project(ref.pose, ref.cam, [h.x, h.y, S.zone.groundZ || 0]);
+    const q = project(ref.pose, ref.cam, [...act(h), S.zone.groundZ || 0]);
     const d = Math.hypot(q[0] - x, q[1] - y);
     if (d < bd) { bd = d; best = h; }
   }
   if (best) holeSheet(best);
   else {
     const g = imageToGround(ref, x, y, S.zone.groundZ || 0);
-    if (g) sheet('이 위치', `<p>도면 좌표 (${g[0].toFixed(0)}, ${g[1].toFixed(0)}) mm</p>
+    const gd = g && corr.inv(g[0], g[1]);
+    if (g) sheet('이 위치', `<p>실측 (${g[0].toFixed(0)}, ${g[1].toFixed(0)}) mm · 도면 (${gd[0].toFixed(0)}, ${gd[1].toFixed(0)}) mm</p>
       <div class="actions"><button data-a="add" class="primary">여기에 천공점 추가</button><button data-a="close">닫기</button></div>`, {
-      add: () => { const h = { id: newId(), name: `P${S.holes.length + 1}`, x: Math.round(g[0]), y: Math.round(g[1]), done: false }; S.holes.push(h); ensureCurrent(); persist(); refreshAll(); closeSheet(); },
+      add: () => { const h = { id: newId(), name: `P${S.holes.length + 1}`, x: Math.round(gd[0]), y: Math.round(gd[1]), done: false }; S.holes.push(h); ensureCurrent(); persist(); refreshAll(); closeSheet(); },
       close: closeSheet,
     });
   }
@@ -495,7 +509,7 @@ function updateTapHint() {
   const hint = $('#hint');
   if (tapSetup) {
     const c = S.zone.corners[tapSetup.pts.length];
-    hint.textContent = `구역 모서리 ${tapSetup.pts.length + 1}번 (${c.x}, ${c.y}) 을 터치하세요 — 손가락 위 돋보기 중심이 찍힙니다`;
+    hint.textContent = `구역 모서리 ${tapSetup.pts.length + 1}번 (실측 ${c.x}, ${c.y}) 을 터치하세요 — 손가락 위 돋보기 중심이 찍힙니다`;
     hint.classList.remove('hidden');
   } else if (S.zone.mode === 'tap' && !S.zone.tapPoints) {
     tapSetup = { pts: [] };
@@ -517,6 +531,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 // ====================== 도면 화면 ======================
 const plan = new PlanEditor($('#plan'), $('#planHint'), {
   getState: () => S,
+  getCorr: () => corr,
   onTapHole: (h) => holeSheet(h),
   onAdd: (x, y) => {
     S.holes.push({ id: newId(), name: nextName(), x, y, done: false });
@@ -566,7 +581,7 @@ $('#csvBtn').addEventListener('click', () => {
     <textarea id="csvText" placeholder="H1,500,500&#10;H2,1500,500"></textarea>
     <div class="actions" style="margin-top:8px"><button data-a="add" class="primary">추가</button><button data-a="rep" class="danger">기존 점 지우고 가져오기</button><button data-a="exp">현재 점 CSV 저장</button><button data-a="close">닫기</button></div>`, {
     add: () => imp(false), rep: () => imp(true),
-    exp: () => download('holes.csv', toCSV(S.holes.map((h) => ({ ...h, done: h.done ? 1 : 0 })), ['name', 'x', 'y', 'done'])),
+    exp: () => download('holes.csv', toCSV(S.holes.map((h) => { const [ax, ay] = act(h); return { ...h, ax: +ax.toFixed(1), ay: +ay.toFixed(1), done: h.done ? 1 : 0 }; }), ['name', 'x', 'y', 'ax', 'ay', 'done'])),
     close: closeSheet,
   });
   const imp = (replace) => {
@@ -577,13 +592,84 @@ $('#csvBtn').addEventListener('click', () => {
   };
 });
 
+// ---------- 구역·보정 ----------
+function zoneSheet() {
+  const z = S.zone;
+  const rows = (arr, key) => arr.map((c, i) => `<span>${i + 1}</span>
+    <input data-z="${key}" data-i="${i}" data-k="x" type="number" step="0.1" value="${c.x}">
+    <input data-z="${key}" data-i="${i}" data-k="y" type="number" step="0.1" value="${c.y}">`).join('');
+  const rep = corr.measured ? `<p class="note">모서리 편차(회전·이동 맞춤 후): ${corr.deviations.map((d, i) => `${i + 1}번 ${d.toFixed(1)}mm`).join(' · ')}<br>
+    ${z.method !== 'homography' ? `보정 후 잔차: ${corr.residuals.map((d, i) => `${i + 1}번 ${d.toFixed(1)}mm`).join(' · ')}` : '4점 맞춤: 모서리 잔차 0'}</p>` : '';
+  sheet('구역 · 실측 보정', `
+    <p class="note">모서리 순서 1→2→3→4 는 구역을 <b>반시계</b>로 한 바퀴 (예: 좌하→우하→우상→좌상).</p>
+    <h4>도면(설계) 좌표 (mm)</h4>
+    <div class="grid4"><span>#</span><span>X</span><span>Y</span>${rows(z.design, 'design')}</div>
+    <label class="row" style="margin-top:12px"><input id="zMeasured" type="checkbox" ${z.measured ? 'checked' : ''}> 현장 실측값 입력 (도면 값을 실측에 맞춰 보정)</label>
+    <div id="zActual" class="${z.measured ? '' : 'hidden'}">
+      <h4>실측(현장) 좌표 (mm) — 마커가 실제로 놓인 위치</h4>
+      <div class="grid4"><span>#</span><span>X</span><span>Y</span>${rows(z.corners, 'corners')}</div>
+      <button data-a="tape" type="button" style="margin-top:8px;width:100%">📏 줄자 측정값으로 계산</button>
+      <label>보정 방식 <select id="zMethod">${Object.entries(METHODS).map(([k, v]) => `<option value="${k}" ${z.method === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      ${rep}
+    </div>
+    <div class="actions" style="margin-top:10px"><button data-a="ok" class="primary">적용</button><button data-a="close">취소</button></div>`, {
+    tape: () => tapeSheet(),
+    ok: () => {
+      const before = JSON.stringify(z.corners);
+      document.querySelectorAll('#sheet [data-z]').forEach((el) => { z[el.dataset.z][+el.dataset.i][el.dataset.k] = +el.value; });
+      z.measured = $('#zMeasured').checked;
+      z.method = $('#zMethod').value;
+      updateCorr();
+      if (JSON.stringify(z.corners) !== before) { z.tapPoints = null; Object.keys(refCache).forEach((k) => delete refCache[k]); }
+      guide.reset(); filt.reset(); prevRodState = null;
+      persist(); plan.fit(); if (S.drawing) plan.restoreDrawing(S.drawing); refreshAll();
+      closeSheet();
+      if (corr.measured) {
+        const mx = Math.max(...corr.deviations);
+        if (mx > 20) alert(`주의: 실측 모서리가 도면과 최대 ${mx.toFixed(0)}mm 다릅니다. 입력값/모서리 순서를 확인하세요.`);
+      }
+    },
+    close: closeSheet,
+  });
+  $('#zMeasured').addEventListener('change', (e) => $('#zActual').classList.toggle('hidden', !e.target.checked));
+}
+
+function tapeSheet() {
+  const d = S.zone.design.map((c) => [c.x, c.y]);
+  const L = (i, j) => Math.hypot(d[i][0] - d[j][0], d[i][1] - d[j][1]).toFixed(0);
+  const f = (id, label, def) => `<label>${label} <input id="${id}" type="number" step="0.5" placeholder="도면 ${def}"></label>`;
+  sheet('줄자 측정 → 실측 좌표', `
+    <p class="note">모서리 사이 거리를 줄자로 재서 입력하세요 (mm). 빈칸은 도면 값으로 계산합니다.</p>
+    ${f('t12', '1↔2 변', L(0, 1))}${f('t23', '2↔3 변', L(1, 2))}${f('t34', '3↔4 변 (검산용)', L(2, 3))}${f('t41', '4↔1 변', L(3, 0))}
+    ${f('t13', '1↔3 대각선', L(0, 2))}${f('t24', '2↔4 대각선', L(1, 3))}
+    <div class="actions" style="margin-top:10px"><button data-a="calc" class="primary">계산해서 실측 좌표에 넣기</button><button data-a="back">뒤로</button></div>`, {
+    calc: () => {
+      const v = (id, i, j) => { const x = $(`#${id}`).value; return x === '' ? +L(i, j) : +x; };
+      try {
+        const r = cornersFromTape({ L12: v('t12', 0, 1), L23: v('t23', 1, 2), L34: v('t34', 2, 3), L41: v('t41', 3, 0), L13: v('t13', 0, 2), L24: v('t24', 1, 3) }, S.zone.design);
+        S.zone.corners = r.corners;
+        S.zone.measured = true;
+        updateCorr();
+        persist(); refreshAll();
+        zoneSheet();
+        alert(`계산 완료. 3↔4 변 검산 차이: ${r.check.toFixed(1)}mm${Math.abs(r.check) > 10 ? '\n(차이가 큽니다. 측정값을 다시 확인하세요)' : ''}`);
+      } catch (e) { alert(e.message); }
+    },
+    back: () => zoneSheet(),
+  });
+}
+$('#zoneBtn').addEventListener('click', zoneSheet);
+
 function renderHoleList() {
   const done = S.holes.filter((h) => h.done).length;
   $('#planSummary').textContent = `천공점 ${S.holes.length}개 · 완료 ${done} · 남음 ${S.holes.length - done}  (점을 터치하면 목표 지정/완료 표시)`;
-  $('#holeList').innerHTML = `<table><tr><th>✓</th><th>이름</th><th>X</th><th>Y</th><th>오차</th></tr>${S.holes.map((h) => `
-    <tr class="${h.done ? 'done' : ''} ${h.id === S.currentId ? 'cur' : ''}" data-id="${h.id}">
+  const M = corr.measured;
+  $('#holeList').innerHTML = `<table><tr><th>✓</th><th>이름</th><th>도면 X</th><th>도면 Y</th>${M ? '<th>보정 X</th><th>보정 Y</th>' : ''}<th>오차</th></tr>${S.holes.map((h) => {
+    const [ax, ay] = act(h);
+    return `<tr class="${h.done ? 'done' : ''} ${h.id === S.currentId ? 'cur' : ''}" data-id="${h.id}">
       <td><input type="checkbox" ${h.done ? 'checked' : ''} data-done></td>
-      <td>${esc(h.name)}</td><td>${h.x}</td><td>${h.y}</td><td>${h.meas ? h.meas.err + 'mm' : ''}</td></tr>`).join('')}</table>`;
+      <td>${esc(h.name)}</td><td>${h.x}</td><td>${h.y}</td>${M ? `<td class="corr">${ax.toFixed(1)}</td><td class="corr">${ay.toFixed(1)}</td>` : ''}<td>${h.meas ? h.meas.err + 'mm' : ''}</td></tr>`;
+  }).join('')}</table>`;
   $('#holeList').querySelectorAll('tr[data-id]').forEach((tr) => {
     const h = holeById(tr.dataset.id);
     tr.querySelector('[data-done]').addEventListener('click', (e) => { e.stopPropagation(); markDone(h, e.target.checked); });
@@ -597,7 +683,7 @@ function renderLog() {
     <tr><td>${new Date(r.time).toLocaleString('ko-KR')}</td><td>${esc(r.name)}</td><td>${r.err !== undefined ? r.err + 'mm' : '-'}</td><td>${r.tx !== undefined ? `${r.tx}° / ${r.ty}°` : '-'}</td></tr>`).join('')}</table>` : '<p class="note" style="padding:10px">아직 기록이 없습니다.</p>';
 }
 $('#exportLog').addEventListener('click', () => download(`천공기록_${new Date().toISOString().slice(0, 10)}.csv`,
-  toCSV(S.log, ['time', 'name', 'x', 'y', 'mx', 'my', 'err', 'tx', 'ty', 'state'])));
+  toCSV(S.log, ['time', 'name', 'x', 'y', 'ax', 'ay', 'mx', 'my', 'err', 'tx', 'ty', 'state'])));
 $('#clearDone').addEventListener('click', () => {
   if (!confirm('모든 천공점의 완료 표시를 지울까요? (기록은 유지)')) return;
   S.holes.forEach((h) => { h.done = false; delete h.meas; delete h.doneAt; });
@@ -626,9 +712,6 @@ function fillSettings() {
     else if (el.name === 'zone.markerIds') el.value = v.join(',');
     else el.value = v ?? '';
   });
-  $('#cornerInputs').innerHTML = S.zone.corners.map((c, i) => `<span>모서리 ${i + 1}</span>
-    <input data-c="${i}" data-k="x" type="number" step="0.1" value="${c.x}" placeholder="X mm">
-    <input data-c="${i}" data-k="y" type="number" step="0.1" value="${c.y}" placeholder="Y mm">`).join('');
   $('#rodInputs').innerHTML = S.rod.markers.map((m, i) => `<div class="rodrow" data-r="${i}">
     <label>번호<input data-k="id" type="number" value="${m.id}"></label>
     <label>크기mm<input data-k="size" type="number" step="0.1" value="${m.size}"></label>
@@ -642,20 +725,19 @@ function fillSettings() {
 }
 $('#saveSettings').addEventListener('click', () => {
   const f = $('#settingsForm');
-  const oldMode = S.zone.mode, oldCorners = JSON.stringify(S.zone.corners);
+  const oldMode = S.zone.mode;
   f.querySelectorAll('[name]').forEach((el) => {
     let v = el.type === 'checkbox' ? el.checked : el.value;
     if (el.name === 'zone.markerIds') v = v.split(/[ ,]+/).filter(Boolean).map(Number);
     else if (el.type === 'number' || el.name === 'camera.width') v = v === '' ? null : +v;
     setPath(S, el.name, v);
   });
-  document.querySelectorAll('#cornerInputs input').forEach((el) => { S.zone.corners[+el.dataset.c][el.dataset.k] = +el.value; });
   document.querySelectorAll('#rodInputs .rodrow').forEach((row) => {
     const m = S.rod.markers[+row.dataset.r];
     row.querySelectorAll('input').forEach((el) => { m[el.dataset.k] = +el.value; });
   });
   if (S.zone.markerIds.length !== 4) { alert('모서리 마커 번호는 4개여야 합니다'); return; }
-  if (S.zone.mode !== oldMode || JSON.stringify(S.zone.corners) !== oldCorners) {
+  if (S.zone.mode !== oldMode) {
     S.zone.tapPoints = null;
     Object.keys(refCache).forEach((k) => delete refCache[k]);
   }
@@ -676,7 +758,7 @@ $('#restoreFile').addEventListener('change', async (e) => {
   try {
     const obj = JSON.parse(await f.text());
     localStorage.setItem('drill-signalman-v1', JSON.stringify(obj));
-    S = load(); guide.set(S);
+    S = load(); guide.set(S); updateCorr();
     fillSettings(); plan.fit(); plan.restoreDrawing(S.drawing); refreshAll();
     alert('복원했습니다');
   } catch (err) { alert(`복원 실패: ${err.message}`); }

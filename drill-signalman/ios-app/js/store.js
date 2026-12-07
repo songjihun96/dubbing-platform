@@ -4,7 +4,10 @@ const KEY = 'drill-signalman-v1';
 export const DEFAULTS = {
   zone: {
     mode: 'markers',              // 'markers' = 모서리에 마커 / 'tap' = 화면에서 4점 터치
-    corners: [{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4000, y: 3000 }, { x: 0, y: 3000 }],
+    design: [{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4000, y: 3000 }, { x: 0, y: 3000 }],  // 도면(설계) 값
+    corners: [{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4000, y: 3000 }, { x: 0, y: 3000 }], // 실측 값 (마커 위치)
+    measured: false,              // 실측값 입력 여부 (false 면 corners = design)
+    method: 'homography',         // 보정 방식: homography | affine | similarity
     markerIds: [0, 1, 2, 3],
     markerSize: 150,              // 인쇄된 마커 검은 테두리 한 변(mm)
     tapPoints: null,
@@ -39,7 +42,12 @@ function merge(base, over) {
 export function load() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return merge(clone(DEFAULTS), JSON.parse(raw));
+    if (raw) {
+      const st = merge(clone(DEFAULTS), JSON.parse(raw));
+      const old = JSON.parse(raw).zone || {};
+      if (!old.design && old.corners) st.zone.design = clone(old.corners); // 이전 버전 호환
+      return st;
+    }
   } catch (e) { console.warn(e); }
   const s = clone(DEFAULTS);
   s.holes = gridHoles(s.zone, 3, 2, 'H');
@@ -58,7 +66,8 @@ let seq = Date.now() % 100000;
 export const newId = () => `h${(seq++).toString(36)}`;
 
 export function zoneBounds(zone) {
-  const xs = zone.corners.map((c) => c.x), ys = zone.corners.map((c) => c.y);
+  const C = zone.design || zone.corners;
+  const xs = C.map((c) => c.x), ys = C.map((c) => c.y);
   return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
 }
 
