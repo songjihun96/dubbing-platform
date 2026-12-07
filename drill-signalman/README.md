@@ -23,10 +23,13 @@
 
 ## 아이폰에 설치하기
 
-카메라를 쓰려면 **https 주소**가 필요합니다. `ios-app/` 폴더를 정적 호스팅에 올리세요. 아래 중 하나면 됩니다.
+앱 주소: **https://rodtest.ggm.kr** (GitHub Pages)
 
-- **Netlify Drop** (가장 쉬움): https://app.netlify.com/drop 에 `ios-app` 폴더를 끌어다 놓기
-- **Cloudflare Pages**, **GitHub Pages**, 또는 기존 서버의 정적 폴더
+- `main` 브랜치에 `drill-signalman/` 변경이 올라가면 GitHub Actions(`.github/workflows/drill-signalman-pages.yml`)가 테스트 후 자동 배포합니다.
+- 최초 1회 설정:
+  1. GitHub 저장소 **Settings → Pages → Source = GitHub Actions**, **Custom domain = `rodtest.ggm.kr`**, 인증서 발급 후 **Enforce HTTPS** 체크
+  2. `ggm.kr` DNS 관리(ns1/ns2.lrl.kr)에 **CNAME 레코드** 추가: 이름 `rodtest` → 값 `songjihun96.github.io`
+- 기존 Railway 서버에서도 `/drill/` 경로로 열립니다(서버가 살아 있을 때).
 
 그다음 아이폰 **Safari**로 주소를 엽니다. 공유 버튼(□↑)에서 **홈 화면에 추가**를 누르고, 처음 실행할 때 카메라 권한을 허용하면 됩니다.
 
