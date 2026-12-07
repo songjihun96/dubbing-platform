@@ -24,6 +24,19 @@ app.use('/api/recordings', recordingRoutes);
 app.use('/api/assignments', assignmentRoutes);
 app.use('/api/notifications', notificationRoutes);
 
+// 천공 신호수 아이폰 앱 (정적 PWA) → https://<서버주소>/drill/
+const drillApp = path.join(__dirname, '../drill-signalman/ios-app');
+if (fs.existsSync(drillApp)) {
+  app.use('/drill', (req, res, next) => (req.originalUrl === '/drill' ? res.redirect(301, '/drill/') : next()));
+  app.use('/drill', express.static(drillApp, {
+    setHeaders: (res, filePath) => {
+      if (filePath.endsWith('.webmanifest')) res.type('application/manifest+json');
+      // 서비스워커와 HTML 은 항상 최신 확인 (앱 업데이트가 바로 반영되도록)
+      if (filePath.endsWith('sw.js') || filePath.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+    },
+  }));
+}
+
 // Serve React build in production
 const clientBuild = path.join(__dirname, '../client/build');
 if (fs.existsSync(clientBuild)) {
